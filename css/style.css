@@ -90,6 +90,13 @@ body{
   background:#F1EFE8;color:#444441;cursor:pointer;border:2px solid transparent}
 .status-chip.selected{background:var(--blue);color:#fff}
 
+.contact-indicators{display:flex;align-items:center;gap:5px;margin-top:6px;font-size:13px;line-height:1}
+.contact-indicators span{width:22px;height:22px;border-radius:7px;background:#F1F4FA;display:inline-flex;align-items:center;justify-content:center}
+.contact-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;border-top:1px solid var(--border)}
+.contact-row:first-child{border-top:0;padding-top:0}
+.contact-row:last-child{padding-bottom:0}
+.contact-name{font-size:13px;font-weight:700;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
 .spinner{width:18px;height:18px;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;
   border-radius:50%;display:inline-block;animation:spin .7s linear infinite;vertical-align:middle}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -102,3 +109,7 @@ body{
   transition:width .3s ease,opacity .3s ease;opacity:0}
 #global-loader.active{opacity:1;width:70%;transition:width 4s cubic-bezier(.1,.6,.2,1)}
 #global-loader.done{opacity:0;width:100%;transition:width .2s ease,opacity .4s ease .15s}
+
+.modal-backdrop{position:fixed;inset:0;background:rgba(16,19,26,.46);display:flex;align-items:flex-end;justify-content:center;padding:16px;z-index:80}
+.modal-card{width:min(100%,430px);background:#fff;border-radius:20px;padding:18px;box-shadow:0 18px 50px rgba(16,19,26,.24);animation:modalUp .18s ease-out}
+@keyframes modalUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}

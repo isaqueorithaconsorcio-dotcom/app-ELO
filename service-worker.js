@@ -1,8 +1,9 @@
-const CACHE_NAME = 'prospecta-v2';
+const CACHE_NAME = 'elo-html-local-v6';
 const APP_SHELL = [
   './',
   './index.html',
   './css/style.css',
+  './js/db.js',
   './js/api.js',
   './js/app.js',
   './manifest.json',
@@ -26,12 +27,8 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// App shell: tenta a internet primeiro (pra sempre pegar a versão mais nova).
-// Só usa o cache se estiver offline. Chamadas ao Apps Script: sempre network.
+// App shell: tenta a internet primeiro para receber versões novas e usa cache offline.
 self.addEventListener('fetch', (event) => {
-  const url = new URL(event.request.url);
-  if (url.origin.includes('script.google.com')) return; // deixa passar direto pra API
-
   event.respondWith(
     fetch(event.request)
       .then((res) => {

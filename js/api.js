@@ -1,12 +1,6 @@
-/**
- * api.js
- * Camada de comunicação com o backend (Google Apps Script + Google Sheets).
- *
- * IMPORTANTE SOBRE CORS:
- * Web Apps do Google Apps Script não lidam bem com o "preflight" (OPTIONS) que
- * o navegador dispara automaticamente em requisições POST com Content-Type: application/json.
- * Para evitar isso, enviamos o corpo como "text/plain" (o que o navegador trata como
- * "requisição simples", sem preflight) e no Code.gs fazemos JSON.parse(e.postData.contents).
+/* api.js — identidade local do Elo.
+ * Não há URL remota ou sincronização: cada perfil funciona
+ * exclusivamente neste navegador/aparelho.
  */
 
 const Loader = (() => {
@@ -26,95 +20,74 @@ const Loader = (() => {
 })();
 
 const API = (() => {
-  // Cole aqui a URL do seu Web App depois de publicar o Code.gs (Implantar > Nova implantação > App da Web)
-  const SCRIPT_URL = localStorage.getItem('prospecta_script_url') || '';
+  let session = null;
+  const USERS_KEY = 'localUsers';
+  const SESSION_KEY = 'localSession';
 
-  function setScriptUrl(url) {
-    localStorage.setItem('prospecta_script_url', url);
+  const normalizeLogin = (value) => String(value || '').trim().toLowerCase();
+  const newId = () => crypto.randomUUID ? crypto.randomUUID() : `seller_${Date.now()}_${Math.random().toString(16).slice(2)}`;
+
+  async function hashSecret(value) {
+    const text = new TextEncoder().encode(String(value || ''));
+    if (crypto.subtle) {
+      const buffer = await crypto.subtle.digest('SHA-256', text);
+      return Array.from(new Uint8Array(buffer)).map((byte) => byte.toString(16).padStart(2, '0')).join('');
+    }
+    return btoa(unescape(encodeURIComponent(String(value || ''))));
   }
 
-  function getScriptUrl() {
-    return localStorage.getItem('prospecta_script_url') || SCRIPT_URL;
+  async function setSession(value) {
+    session = value || null;
+    if (session) {
+      await LocalDB.setSetting(SESSION_KEY, session);
+      await LocalDB.setActiveUser(session.userId);
+    } else {
+      await LocalDB.removeSetting(SESSION_KEY);
+      await LocalDB.setActiveUser(null);
+    }
+    return session;
   }
 
-  async function call(action, payload = {}) {
-    const url = getScriptUrl();
-    if (!url) {
-      throw new Error('URL do Apps Script não configurada. Defina em Configurações.');
-    }
-    Loader.show();
-    try {
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action, payload, token: Store.get('token') || '' }),
-      });
-      if (!res.ok) throw new Error('Falha na comunicação com a planilha (' + res.status + ')');
-      const data = await res.json();
-      if (data.error) throw new Error(data.error);
-      return data.result;
-    } finally {
-      Loader.hide();
-    }
+  function getSession() { return session; }
+
+  async function getUsers() {
+    const users = await LocalDB.getSetting(USERS_KEY, []);
+    return Array.isArray(users) ? users : [];
   }
 
-  return {
-    setScriptUrl,
-    getScriptUrl,
-    call,
+  async function setupAccount({ login, password, nome }) {
+    const normalizedLogin = normalizeLogin(login);
+    const cleanName = String(nome || '').trim();
+    if (!normalizedLogin || !password || !cleanName) throw new Error('Preencha nome, login e senha para criar o acesso local.');
+    const users = await getUsers();
+    if (users.some((user) => user.login === normalizedLogin)) throw new Error('Já existe um vendedor com esse login neste aparelho.');
+    const user = { userId: newId(), login: normalizedLogin, nome: cleanName, secret: await hashSecret(password), createdAt: new Date().toISOString() };
+    await LocalDB.setSetting(USERS_KEY, [...users, user]);
+    const localSession = { userId: user.userId, login: user.login, nome: user.nome };
+    await setSession(localSession);
+    return localSession;
+  }
 
-    // --- Configuração / login do vendedor ---
-    saveConfig: (config) => call('saveConfig', config),
-    getConfig: () => call('getConfig'),
+  async function login({ login, password }) {
+    const normalizedLogin = normalizeLogin(login);
+    const users = await getUsers();
+    const user = users.find((item) => item.login === normalizedLogin);
+    if (!user || user.secret !== await hashSecret(password)) throw new Error('Login ou senha inválidos neste aparelho.');
+    const localSession = { userId: user.userId, login: user.login, nome: user.nome };
+    await setSession(localSession);
+    return localSession;
+  }
 
-    // --- Contatos e listas ---
-    importContacts: (listName, contacts, importId) => call('importContacts', { listName, contacts, importId }),
-    getLists: () => call('getLists'),
-    getListContacts: (listName) => call('getListContacts', { listName }),
-    getNextContact: (listName, excludeIds = []) => call('getNextContact', { listName, excludeIds }),
-    getContactHistory: (telefone) => call('getContactHistory', { telefone }),
+  async function restoreSession() {
+    const stored = await LocalDB.getSetting(SESSION_KEY, null);
+    if (!stored?.userId) return null;
+    const users = await getUsers();
+    const user = users.find((item) => item.userId === stored.userId);
+    if (!user) { await setSession(null); return null; }
+    session = { userId: user.userId, login: user.login, nome: user.nome };
+    await LocalDB.setActiveUser(session.userId);
+    return session;
+  }
 
-    // --- Ligações ---
-    saveCallLog: (entry) => call('saveCallLog', entry),
-
-    // --- Relatórios ---
-    getReports: (period) => call('getReports', { period, usuario: (Store.get('config') || {}).nome || '' }),
-
-    // --- Conquistas (calculadas a partir do histórico no backend) ---
-    getAchievements: () => call('getAchievements', { usuario: (Store.get('config') || {}).nome || '' }),
-  };
-})();
-
-/**
- * Store: cache local simples (localStorage) para funcionar offline-first.
- * Toda escrita tenta ir pro Sheets; se falhar (sem internet), fica numa fila
- * local e é reenviada quando a conexão voltar.
- */
-const Store = (() => {
-  const get = (key) => {
-    try { return JSON.parse(localStorage.getItem('prospecta_' + key)); }
-    catch { return null; }
-  };
-  const set = (key, value) => localStorage.setItem('prospecta_' + key, JSON.stringify(value));
-
-  const queueCall = (action, payload) => {
-    const queue = get('queue') || [];
-    queue.push({ action, payload, ts: Date.now() });
-    set('queue', queue);
-  };
-
-  const flushQueue = async () => {
-    const queue = get('queue') || [];
-    if (!queue.length) return;
-    const remaining = [];
-    for (const item of queue) {
-      try { await API.call(item.action, item.payload); }
-      catch { remaining.push(item); }
-    }
-    set('queue', remaining);
-  };
-
-  window.addEventListener('online', flushQueue);
-
-  return { get, set, queueCall, flushQueue };
+  return { getSession, setSession, login, setupAccount, restoreSession };
 })();
