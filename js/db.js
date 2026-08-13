@@ -87,7 +87,7 @@ const LocalDB = (() => {
   async function getQueueContacts(listId, filters = {}) {
     const contacts = await getListContacts(listId);
     const status = String(filters.status || 'Ainda não liguei');
-    const selected = !status || status === 'Todas as filas'
+    const selected = !status || ['Todas as filas', 'Todos os contatos'].includes(status)
       ? contacts
       : status === 'Ainda não liguei' ? contacts.filter(isUncalled) : contacts.filter((contact) => contact.status === status);
     return selected.sort((a, b) => {

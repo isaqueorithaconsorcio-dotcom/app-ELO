@@ -1,4 +1,4 @@
-const CACHE_NAME = 'elo-html-local-v6';
+const CACHE_NAME = 'elo-html-local-v7';
 const APP_SHELL = [
   './',
   './index.html',

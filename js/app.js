@@ -607,12 +607,12 @@ const App = {
   async renderQueueSelector(list, totalContacts, selectedCount) {
     const container = document.getElementById('summary-queue-chips');
     if (!container) return;
-    const queues = await LocalDB.getQueueSummary(list.uuid);
+    const queues = [{ status: 'Todos os contatos', count: totalContacts }, ...(await LocalDB.getQueueSummary(list.uuid))];
     container.innerHTML = queues.map((queue) => `<button type="button" class="status-chip ${queue.status === this.state.queueStatus ? 'selected' : ''}" data-queue-status="${this.escapeHtml(queue.status)}">${this.escapeHtml(queue.status)} (${queue.count})</button>`).join('');
     const label = document.getElementById('summary-queue-info');
     if (label) label.textContent = `${selectedCount} de ${totalContacts} contatos na fila selecionada.`;
     container.querySelectorAll('[data-queue-status]').forEach((button) => button.addEventListener('click', async () => {
-      this.state.queueStatus = button.dataset.queueStatus || 'Ainda não liguei';
+      this.state.queueStatus = button.dataset.queueStatus || 'Todos os contatos';
       await LocalDB.setUserSetting('currentQueueStatus', this.state.queueStatus);
       this.state.skippedIds = [];
       this.state.skippedStack = [];
@@ -733,6 +733,8 @@ const App = {
     this.state.lastLogSummary = { ...entry, nome: contact.name, telefone: contact.phone };
     this.state.currentContact = await LocalDB.db.contacts.get(contact.id);
     this.state.dialerHistory = [...(this.state.dialerHistory || []), this.state.currentContact];
+    this.state.queueStatus = 'Todos os contatos';
+    await LocalDB.setUserSetting('currentQueueStatus', this.state.queueStatus);
     document.getElementById('form-log').reset();
     document.querySelectorAll('.status-chip[data-status]').forEach((chip) => chip.classList.remove('selected'));
     this.refreshHomeProgress();
